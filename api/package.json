@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
+  "//engines": "Pinned to Node 24 LTS. Oct 2026 security releases fixed HIGH/RCE issues in older patches; Render resolves this field when .node-version is absent, and Vercel-style hosts read it to pick the runtime.",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "postinstall": "prisma generate",
