@@ -4,13 +4,12 @@
  * Member directory.
  *
  * Reads `/members/directory`, which any signed-in member may call. That endpoint
- * returns a narrower field set than the admin member list: no sign-in email,
- * phone number or student id. The only address returned is `personalEmail`,
- * which the member opts in by setting, and the directory exposes it only as a
- * `mailto:` action — never as plain text. Members find each other here by what
- * they study and where; getting in touch happens through the social links and
- * the contact email a member chose to publish, not through details they gave
- * the committee for administration.
+ * returns a narrower field set than the admin member list: no e-mail address,
+ * phone number or student id. Members find each other here by what they study
+ * and where; getting in touch happens through the social links a member chose
+ * to publish, not through details they gave the committee for administration.
+ * The `mailto:` action below only appears if the API ever returns an address
+ * the member explicitly opted in to publishing.
  *
  * Filtering is done server-side so a large membership does not have to be
  * downloaded in full to be searched.
