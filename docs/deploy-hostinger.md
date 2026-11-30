@@ -4,17 +4,23 @@ This guide moves the whole app to a Hostinger plan with Node.js web apps (Busine
 
 - the web app (Next.js),
 - the API (Express),
-- the database (MySQL instead of Supabase Postgres).
+- the database (MySQL instead of Supabase Postgres),
+- uploaded files (Hostinger disk instead of Supabase Storage).
 
-It assumes the default branch already contains MySQL support: `DATA_SOURCE=mysql`, a build that picks the MySQL Prisma Client, and `npm run db:copy-to-mysql`.
+It assumes the default branch already contains MySQL support:
+
+- `DATA_SOURCE=mysql`;
+- a build that picks the MySQL Prisma Client;
+- `npm run db:copy-to-mysql`;
+- `npm run storage:copy-to-local`.
 
 Hostinger's own docs used here: [deploying a Node.js web app](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/) and [environment variables](https://docs.hostinger.com/node.js/environment-variables). Hostinger notes that variables are injected into both the build and the running app, and that saving them redeploys.
 
 ## 0. Before you start
 
-- **File uploads.** Hostinger overwrites the deployed app's files (`hbuilds/`, `public_html`) on every deployment. Uploads written to the API's own folder will therefore disappear.
-  - **Keep files on Supabase Storage** (`STORAGE_DRIVER=supabase`). This is the simplest option and needs no file move.
-  - **Or** point `STORAGE_LOCAL_DIR` at a folder outside the deploy directory, and confirm it survives a redeploy before relying on it.
+- **Uploads need a folder outside the deployment.** Hostinger overwrites the deployed app's files (`hbuilds/`, `public_html`) on every deployment, so uploads written next to the API code would disappear.
+  - Use a folder in your home directory instead, for example `/home/USER/ppia-storage` (create it with File Manager or SSH), and set `STORAGE_LOCAL_DIR` to it.
+  - **Test it once before migrating:** upload an image, redeploy the API, and check that the image still loads.
 - **Pick a quiet time.** New registrations or edits made on the old site after the copy in step 3 are not carried over. Either pause writes, or repeat the copy into a fresh, empty database right before switching DNS.
 
 ## 1. Create the MySQL database
@@ -67,7 +73,28 @@ The script only reads from Supabase. Before copying it checks three things:
 
 **If the check reports duplicates such as `Budi@x.com` and `budi@x.com`, sort them out in Supabase first.** MySQL treats them as the same value. When it finishes, it confirms that row counts match in every table.
 
-## 4. Deploy the API
+## 4. Copy the uploaded files from Supabase Storage
+
+Run this on the Hostinger server (SSH), from the deployed `api` folder or a checkout of the repository:
+
+```bash
+cd api
+SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… \
+npm run storage:copy-to-local -- /home/USER/ppia-storage
+```
+
+- **Where the files go:** both buckets are downloaded with their original keys, into `/home/USER/ppia-storage/uploads` (public images) and `/home/USER/ppia-storage/storage/private` (registration documents).
+- **Supabase is only read**, nothing there is changed.
+- **Re-running is safe:** files already present are skipped, so run it once more just before switching DNS to pick up late uploads.
+
+Then rewrite old rows that still hold full Supabase URLs into plain keys. Run this with the API's production environment, so `DATA_SOURCE=mysql` and the new `API_URL` are set:
+
+```bash
+npm run storage:normalize-keys            # dry run: shows what would change
+npm run storage:normalize-keys -- --apply
+```
+
+## 5. Deploy the API
 
 Websites → Create site → **Web App** → import the GitHub repository, then set:
 
@@ -89,12 +116,9 @@ JWT_SECRET=<openssl rand -hex 32>
 API_URL=https://api.your-domain
 FRONTEND_URL=https://your-domain
 TRUST_PROXY=1
-# Files stay on Supabase Storage:
-STORAGE_DRIVER=supabase
-SUPABASE_URL=…
-SUPABASE_SERVICE_ROLE_KEY=…
-SUPABASE_STORAGE_BUCKET=…
-SUPABASE_STORAGE_PRIVATE_BUCKET=…
+# Files on Hostinger disk, outside the deploy folder:
+STORAGE_DRIVER=local
+STORAGE_LOCAL_DIR=/home/USER/ppia-storage
 # Mail, YouTube etc. as today (see configuration.md)
 RESEND_API_KEY=…
 MAIL_FROM=…
@@ -102,7 +126,7 @@ MAIL_FROM=…
 
 When the API boots, its log should show `Data source: mysql — database HOST:3306/DATABASE` and the `Public files base:` line. Check `https://api.your-domain/health`.
 
-## 5. Deploy the web app
+## 6. Deploy the web app
 
 Create a second Web App on its own domain or subdomain from the same repository:
 
@@ -116,11 +140,19 @@ Build-time environment variables (a change needs a rebuild):
 
 ```
 NEXT_PUBLIC_API_URL=https://api.your-domain
-NEXT_PUBLIC_FILES_BASE_URL=<same value as the API's "Public files base" log line>
+NEXT_PUBLIC_FILES_BASE_URL=https://api.your-domain/uploads   # same as the API's "Public files base" log line
+NEXT_PUBLIC_IMAGE_HOSTS=<your-project>.supabase.co            # only during the move, so old absolute URLs still load
 ```
 
-## 6. Switch over
+Remove `NEXT_PUBLIC_IMAGE_HOSTS` and rebuild once `storage:normalize-keys -- --apply` has run and the site looks right.
 
-1. Test the new site on its Hostinger URLs: login, registration, articles, events, uploads and PEMIRA.
+## 7. Switch over
+
+1. Test the new site on its Hostinger URLs:
+   - login and registration;
+   - articles and events;
+   - member photos, both on the members list and on a member's detail page;
+   - a new upload;
+   - PEMIRA.
 2. Point DNS at Hostinger.
-3. Keep the Supabase project untouched until you are confident. It is the backup and the way back.
+3. Keep the Supabase project, its database and its storage buckets, untouched until you are confident. It is the backup and the way back.
