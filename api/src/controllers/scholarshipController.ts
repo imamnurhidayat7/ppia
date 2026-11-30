@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { containsInsensitive } from '../lib/db-dialect';
 
 interface AuthRequest extends Request {
   user?: {
@@ -57,8 +58,8 @@ export const getAllScholarships = async (req: Request, res: Response): Promise<v
 
     if (search) {
       where.OR = [
-        { name: { contains: search as string, mode: 'insensitive' as const } },
-        { provider: { contains: search as string, mode: 'insensitive' as const } },
+        { name: containsInsensitive(search as string) },
+        { provider: containsInsensitive(search as string) },
       ];
     }
 
@@ -139,8 +140,8 @@ export const getAllScholarshipsAdmin = async (req: Request, res: Response): Prom
     const where: any = {};
     if (search) {
       where.OR = [
-        { name: { contains: search as string, mode: 'insensitive' as const } },
-        { provider: { contains: search as string, mode: 'insensitive' as const } },
+        { name: containsInsensitive(search as string) },
+        { provider: containsInsensitive(search as string) },
       ];
     }
     if (type && (VALID_TYPES as readonly string[]).includes(type)) where.type = type;

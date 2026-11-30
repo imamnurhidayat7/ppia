@@ -1,3 +1,5 @@
+// Follow the DATA_SOURCE switch (local Postgres, Supabase or MySQL) like the API.
+import '../src/lib/data-source';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();

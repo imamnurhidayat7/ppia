@@ -1,0 +1,785 @@
+// ---------------------------------------------------------------------------
+// GENERATED FILE. DO NOT EDIT.
+//
+// Derived from prisma/schema.prisma by scripts/generate-mysql-schema.ts for
+// local development on MySQL (DATA_SOURCE=mysql). Edit prisma/schema.prisma,
+// then run `npm run db:mysql:schema`.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "mysql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Article {
+  id                   String     @id @default(cuid())
+  title                String @db.Text
+  slug                 String     @unique
+  excerpt              String? @db.Text
+  content              Json
+  imageUrl             String? @db.Text
+  divisionId           String?
+  published            Boolean    @default(false)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+  authorId             String
+  category             String     @default("News") @db.VarChar(1000)
+  likes                Int        @default(0)
+  scheduledPublishAt   DateTime?
+  scheduledUnpublishAt DateTime?
+  views                Int        @default(0)
+  // New professional fields
+  isFeatured           Boolean    @default(false)
+  featuredOrder        Int?
+  readingTime          Int        @default(0)
+  metaTitle            String? @db.Text
+  metaDescription      String? @db.Text
+  metaKeywords         String? @db.Text
+  User                 User       @relation(fields: [authorId], references: [id])
+  Division             Division?  @relation(fields: [divisionId], references: [id])
+  Comment              Comment[]
+  Bookmark             Bookmark[]
+  tags                 Tag[]      @relation("ArticleTags")
+}
+
+/// A member saving an article to read again later.
+///
+/// Modelled as its own table rather than an array on either side so the save
+/// time is recorded and the reading list can be ordered by when it was saved.
+/// The unique pair is what makes saving idempotent: a second save is a conflict
+/// the API turns into a no-op rather than a duplicate row.
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  articleId String
+  createdAt DateTime @default(now())
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId])
+  @@index([userId, createdAt])
+}
+
+/// An in-app notification addressed to one member.
+///
+/// Persisted rather than derived so that "read" survives a page reload and the
+/// history remains after the event that caused it has passed. `readAt` doubles
+/// as the flag and the timestamp — a nullable date carries strictly more
+/// information than a boolean and cannot disagree with itself.
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String @db.Text
+  body      String? @db.Text
+  /// In-app destination, e.g. /dashboard/articles/some-slug. Relative by
+  /// convention so a notification stays valid across environments.
+  link      String? @db.Text
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  User      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String @db.Text
+  entity    String @db.Text
+  entityId  String @db.Text
+  details   Json?
+  ipAddress String? @db.Text
+  userAgent String? @db.Text
+  createdAt DateTime @default(now())
+  User      User?    @relation(fields: [userId], references: [id])
+}
+
+model Candidate {
+  id              String                  @id @default(cuid())
+  electionId      String
+  userId          String
+  vision          String                  @db.Text
+  mission         String                  @db.Text
+  experience      String?                 @db.Text
+  program         String?                 @db.Text
+  slogan          String? @db.Text
+  posterUrl       String? @db.Text
+  status          CandidateStatus         @default(PENDING)
+  approvedAt      DateTime?
+  approvedBy      String? @db.Text
+  rejectionReason String?                 @db.Text
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  election        Election                @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  user            User                    @relation(fields: [userId], references: [id])
+  votes           Vote[]
+  formResponses   CandidateFormResponse[]
+
+  @@unique([electionId, userId])
+  @@index([status])
+}
+
+/// Custom question/field that admins attach to an election's candidate
+/// registration form. Rendered dynamically on the public registration page.
+model ElectionFormField {
+  id            String                  @id @default(cuid())
+  electionId    String
+  /// FIELD_TEXT | FIELD_RICHTEXT | FIELD_SINGLE_CHOICE | FIELD_MULTIPLE_CHOICE | FIELD_IMAGE | FIELD_VIDEO_LINK
+  type          String @db.Text
+  label         String @db.Text
+  description   String?                 @db.Text
+  /// For choice fields: array of options as JSON string. e.g. '["Yes","No"]'
+  options       Json?
+  required      Boolean                 @default(false)
+  /// Admin-defined max file size in MB (image fields only).
+  maxFileSize   Int?
+  /// Accepted file extensions (image fields only) as JSON string. e.g. '["jpg","png"]'
+  acceptedTypes Json?
+  /// Render order — ascending.
+  order         Int                     @default(0)
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  election      Election                @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  responses     CandidateFormResponse[]
+
+  @@index([electionId])
+}
+
+/// One row per candidate per field. `value` is JSON so any field type can
+/// store its data: string for text/richtext/video-link, string for single
+/// choice, string[] for multiple choice, { url, filename, size } for image.
+model CandidateFormResponse {
+  id          String            @id @default(cuid())
+  candidateId String
+  fieldId     String
+  value       Json
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  candidate   Candidate         @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  field       ElectionFormField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([candidateId, fieldId])
+  @@index([candidateId])
+}
+
+model Comment {
+  id         String    @id @default(cuid())
+  content    String @db.Text
+  articleId  String?
+  researchId String?
+  userId     String?
+  userName   String @db.Text
+  userEmail  String @db.Text
+  parentId   String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  isHidden   Boolean   @default(false)
+  Article    Article?  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  Research   Research? @relation(fields: [researchId], references: [id], onDelete: Cascade)
+  User       User?     @relation(fields: [userId], references: [id])
+  Comment    Comment?  @relation("CommentToComment", fields: [parentId], references: [id])
+  replies    Comment[] @relation("CommentToComment")
+}
+
+model Division {
+  id                                String     @id @default(cuid())
+  name                              String @db.Text
+  slug                              String     @unique
+  description                       String? @db.Text
+  color                             String? @db.Text
+  order                             Int        @default(0)
+  isActive                          Boolean    @default(true)
+  createdAt                         DateTime   @default(now())
+  updatedAt                         DateTime   @updatedAt
+  coordinatorId                     String?    @unique
+  Article                           Article[]
+  User_Division_coordinatorIdToUser User?      @relation("Division_coordinatorIdToUser", fields: [coordinatorId], references: [id])
+  Event                             Event[]
+  Research                          Research[]
+  members                           User[]     @relation("User_divisionIdToDivision")
+}
+
+model Election {
+  id                String              @id @default(cuid())
+  title             String @db.Text
+  description       String?             @db.Text
+  registrationStart DateTime
+  registrationEnd   DateTime
+  campaignStart     DateTime
+  campaignEnd       DateTime
+  votingStart       DateTime
+  votingEnd         DateTime
+  status            ElectionStatus      @default(UPCOMING)
+  createdBy         String
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  candidates        Candidate[]
+  votes             Vote[]
+  creator           User                @relation("ElectionCreator", fields: [createdBy], references: [id])
+  formFields        ElectionFormField[]
+
+  @@index([status])
+  @@index([votingStart])
+}
+
+model Event {
+  id                   String               @id @default(cuid())
+  title                String @db.Text
+  slug                 String               @unique
+  description          String @db.Text
+  content              Json?
+  imageUrl             String? @db.Text
+  startDate            DateTime
+  endDate              DateTime?
+  location             String? @db.Text
+  /// Google Maps embed URL (the `src` from Maps' "Share > Embed a map"), shown
+  /// on the public event page. Null means no map is shown.
+  locationMapUrl       String? @db.Text
+  divisionId           String?
+  published            Boolean              @default(false)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  authorId             String
+  capacity             Int?
+  isFree               Boolean              @default(true)
+  registrationDeadline DateTime?
+  /// Registration form field definitions (array of {id,type,label,required,options?,prefill?}).
+  /// Null means the event uses the built-in default fields.
+  registrationFields   Json?
+  scheduledPublishAt   DateTime?
+  scheduledUnpublishAt DateTime?
+  User                 User                 @relation(fields: [authorId], references: [id])
+  Division             Division?            @relation(fields: [divisionId], references: [id])
+  EventDocumentation   EventDocumentation[]
+  EventRegistration    EventRegistration[]
+}
+
+model EventDocumentation {
+  id          String            @id @default(cuid())
+  eventId     String
+  type        DocumentationType
+  url         String @db.Text
+  title       String? @db.Text
+  description String? @db.Text
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  Event       Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model EventRegistration {
+  id           String             @id @default(cuid())
+  eventId      String
+  /// Null for a guest registration — signing in is not required to attend.
+  userId       String?
+  /// Guest identity, used only when there is no linked account.
+  guestName    String? @db.Text
+  guestEmail   String?
+  status       RegistrationStatus @default(REGISTERED)
+  /// Answers to the event's registration form, keyed by field id.
+  responses    Json?
+  registeredAt DateTime           @default(now())
+  checkedInAt  DateTime?
+  Event        Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  User         User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Postgres treats NULLs as distinct, so this still guards one-per-member
+  /// while leaving guests unconstrained; guests are de-duplicated by e-mail.
+  @@unique([eventId, userId])
+  @@index([eventId, guestEmail])
+}
+
+model Media {
+  id        String   @id @default(cuid())
+  filename  String @db.Text
+  url       String @db.Text
+  mimetype  String @db.Text
+  size      Int
+  createdAt DateTime @default(now())
+  altText   String? @db.Text
+  folder    String? @db.Text
+}
+
+model NewsletterSubscriber {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String? @db.Text
+  isActive       Boolean   @default(true)
+  subscribedAt   DateTime  @default(now())
+  unsubscribedAt DateTime?
+}
+
+model Page {
+  id              String      @id @default(cuid())
+  title           String @db.Text
+  slug            String      @unique
+  content         Json // Legacy raw content (kept for backward compat)
+  excerpt         String? @db.Text // Short description for SEO & previews
+  metaTitle       String? @db.Text // SEO meta title
+  metaDescription String? @db.Text // SEO meta description
+  featuredImage   String? @db.Text // Hero/banner image URL
+  pageType        String      @default("standard") // standard | landing | custom (legacy)
+  template        String      @default("default") // default | landing | cabinet | timeline | event_list | division_grid
+  published       Boolean     @default(false)
+  authorId        String
+  User            User        @relation(fields: [authorId], references: [id])
+  blocks          PageBlock[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([published])
+  @@index([pageType])
+  @@index([template])
+}
+
+model PageBlock {
+  id         String    @id @default(cuid())
+  pageId     String
+  page       Page      @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  type       BlockType
+  title      String? @db.Text
+  titleId    String? @db.Text // Indonesian
+  subtitle   String? @db.Text
+  subtitleId String? @db.Text // Indonesian
+  content    String? @db.Text
+  contentId  String? @db.Text // Indonesian HTML content
+  linkUrl    String? @db.Text
+  linkText   String? @db.Text
+  linkTextId String? @db.Text
+  imageUrl   String? @db.Text
+  iconName   String? @db.Text // Lucide icon name
+  color      String? @db.Text // Hex color
+  order      Int       @default(0)
+  config     Json? // Additional block-specific configuration
+  enabled    Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([pageId, order])
+}
+
+// Landing Page CMS Models
+model LandingSection {
+  id            String         @id @default(cuid())
+  key           String         @unique // "hero", "about", "video", "events", "articles", "membership"
+  title         String? @db.Text
+  titleId       String? @db.Text // Indonesian title
+  subtitle      String? @db.Text
+  subtitleId    String? @db.Text // Indonesian subtitle
+  description   String? @db.Text
+  descriptionId String? @db.Text // Indonesian description
+  enabled       Boolean        @default(true)
+  order         Int            @default(0)
+  config        Json? // Section-specific configuration
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  blocks        SectionBlock[]
+
+  @@index([key])
+  @@index([order])
+}
+
+model SectionBlock {
+  id         String         @id @default(cuid())
+  sectionId  String
+  section    LandingSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  type       BlockType
+  title      String? @db.Text
+  titleId    String? @db.Text // Indonesian
+  subtitle   String? @db.Text
+  subtitleId String? @db.Text // Indonesian
+  content    String? @db.Text
+  contentId  String? @db.Text // Indonesian HTML content
+  linkUrl    String? @db.Text
+  linkText   String? @db.Text
+  linkTextId String? @db.Text
+  imageUrl   String? @db.Text
+  iconName   String? @db.Text // Lucide icon name
+  color      String? @db.Text // Hex color
+  order      Int            @default(0)
+  config     Json? // Additional block-specific configuration
+  enabled    Boolean        @default(true)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([sectionId, order])
+}
+
+enum BlockType {
+  TEXT
+  IMAGE
+  VIDEO
+  CTA_BUTTON
+  STATISTIC
+  FEATURE
+  ARTICLE_CARD
+  EVENT_CARD
+  MEMBER_CARD
+  SOCIAL_LINK
+  NEWSLETTER_FORM
+  HERO
+  GALLERY
+  DIVIDER
+  SPACER
+  CODE
+  QUOTE
+  HEADING
+  COLUMNS
+  TIMELINE
+  TEAM
+  TABLE
+  CONTACT
+  COUNTDOWN
+  SPONSOR
+  FAQ
+  MAP
+}
+
+// Menu Configuration
+model MenuItem {
+  id        String   @id @default(cuid())
+  key       String   @unique // "header_main", "header_right", "footer_about", "footer_activities", "footer_quicklinks"
+  items     Json // Array of menu items with hierarchy
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+}
+
+// Header/Footer Configuration
+model SiteConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique // "header", "footer", "social"
+  config    Json // Configuration data
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+}
+
+model Research {
+  id                 String             @id @default(cuid())
+  title              String @db.Text
+  titleIndonesian    String? @db.Text
+  slug               String             @unique
+  abstract           String @db.Text
+  abstractIndonesian String? @db.Text
+  researchType       ResearchType       @default(RESEARCH_PROJECT)
+  researchStatus     ResearchStatus     @default(DRAFT)
+  authors            String @db.Text
+  mainAuthorId       String?
+  publicationDate    DateTime?
+  venue              String? @db.Text
+  venueDate          String? @db.Text
+  volume             String? @db.Text
+  issue              String? @db.Text
+  pages              String? @db.Text
+  doi                String? @db.Text
+  issn               String? @db.Text
+  isbn               String? @db.Text
+  url                String? @db.Text
+  keywords           String? @db.Text
+  citationFormat     String? @db.Text
+  citationText       String? @db.Text
+  generatedCitation  String? @db.Text
+  pdfUrl             String? @db.Text
+  pdfSize            Int?
+  imageUrl           String? @db.Text
+  supplementalFiles  Json?
+  divisionId         String?
+  downloadCount      Int                @default(0)
+  viewCount          Int                @default(0)
+  citationsCount     Int                @default(0)
+  published          Boolean            @default(false)
+  featuredOrder      Int?
+  metaTitle          String? @db.Text
+  metaDescription    String? @db.Text
+  metaKeywords       String? @db.Text
+  scheduledPublishAt DateTime?
+  reviewedBy         String? @db.Text
+  reviewedAt         DateTime?
+  reviewComments     String? @db.Text
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  Division           Division?          @relation(fields: [divisionId], references: [id])
+  mainAuthor         User?              @relation(fields: [mainAuthorId], references: [id])
+  Comment            Comment[]
+  downloads          ResearchDownload[]
+  tags               Tag[]              @relation("ResearchTags")
+}
+
+model ResearchDownload {
+  id           String   @id @default(cuid())
+  researchId   String
+  userId       String?
+  ipAddress    String? @db.Text
+  userAgent    String? @db.Text
+  downloadedAt DateTime @default(now())
+  Research     Research @relation(fields: [researchId], references: [id], onDelete: Cascade)
+  User         User?    @relation(fields: [userId], references: [id])
+
+  @@index([researchId])
+  @@index([userId])
+}
+
+model Setting {
+  key       String   @id
+  value     String @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+// Scholarships managed by SUPER_ADMIN / BOARD, like articles and research.
+//
+// The public scholarship page reads `published: true` rows and falls back to
+// the legacy CMS page-content array when the table is still empty.
+model Scholarship {
+  id            String            @id @default(cuid())
+  slug          String            @unique
+  name          String @db.Text
+  provider      String            @default("") @db.VarChar(1000)
+  type          ScholarshipType   @default(UNIVERSITY)
+  color         String            @default("#3B82F6") @db.VarChar(1000)
+  level         Json              @default("[]")
+  coverage      Json              @default("[]")
+  amount        String            @default("") @db.VarChar(1000)
+  deadline      String            @default("") @db.VarChar(1000)
+  deadlineDate  DateTime?
+  url           String            @default("") @db.VarChar(1000)
+  desc          String @db.Text
+  featured      Boolean           @default(false)
+  status        ScholarshipStatus @default(DRAFT)
+  published     Boolean           @default(false)
+  submittedById String?
+  submittedBy   User?             @relation("ScholarshipSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedBy    String? @db.Text
+  reviewedAt    DateTime?
+  reviewComments String?           @db.Text
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([published])
+  @@index([status])
+  @@index([type])
+  @@index([submittedById])
+}
+
+model Tag {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique
+  color       String? @db.Text
+  description String? @db.Text
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  articles    Article[]  @relation("ArticleTags")
+  researches  Research[] @relation("ResearchTags")
+}
+
+model User {
+  id                                    String              @id @default(cuid())
+  email                                 String              @unique
+  password                              String @db.Text
+  username                              String              @unique
+  name                                  String @db.Text
+  role                                  Role                @default(MEMBER)
+  position                              Position?
+  divisionId                            String?
+  avatar                                String? @db.Text
+  personalEmail                         String?             @unique
+  firstName                             String? @db.Text
+  lastName                              String? @db.Text
+  phone                                 String? @db.Text
+  studentId                             String? @db.Text
+  university                            String? @db.Text
+  universityEmail                       String?             @unique
+  upi                                   String? @db.Text
+  degree                                Degree?
+  major                                 String? @db.Text
+  graduationDate                        DateTime?
+  funding                               Funding?
+  loaCoe                                String? @db.Text
+  consent                               Boolean             @default(false)
+  confirmation                          Boolean             @default(false)
+  createdAt                             DateTime            @default(now())
+  updatedAt                             DateTime            @updatedAt
+  bio                                   String? @db.Text
+  instagram                             String? @db.Text
+  isVerified                            Boolean             @default(false)
+  linkedIn                              String? @db.Text
+  memberCardUrl                         String? @db.Text
+  resetToken                            String? @db.Text
+  resetTokenExpiry                      DateTime?
+  twitter                               String? @db.Text
+  verificationExpiry                    DateTime?
+  verificationToken                     String? @db.Text
+  membershipStatus                      MembershipStatus    @default(APPROVED)
+  approvedAt                            DateTime?
+  approvedBy                            String? @db.Text
+  rejectionReason                       String? @db.Text
+  Article                               Article[]
+  AuditLog                              AuditLog[]
+  Bookmark                              Bookmark[]
+  Notification                          Notification[]
+  Comment                               Comment[]
+  Division_Division_coordinatorIdToUser Division?           @relation("Division_coordinatorIdToUser")
+  Event                                 Event[]
+  EventRegistration                     EventRegistration[]
+  Page                                  Page[]
+  division                              Division?           @relation("User_divisionIdToDivision", fields: [divisionId], references: [id])
+  Research                              Research[]
+  ResearchDownload                      ResearchDownload[]
+  submittedScholarships                 Scholarship[]       @relation("ScholarshipSubmitter")
+  candidates                            Candidate[]
+  votes                                 Vote[]
+  electionsCreated                      Election[]          @relation("ElectionCreator")
+}
+
+model Vote {
+  id          String    @id @default(cuid())
+  electionId  String
+  candidateId String
+  voterId     String
+  votedAt     DateTime  @default(now())
+  election    Election  @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  voter       User      @relation(fields: [voterId], references: [id])
+
+  @@unique([electionId, voterId])
+  @@index([electionId])
+  @@index([candidateId])
+}
+
+enum Degree {
+  BACHELOR
+  MASTER
+  DOCTORATE
+  NON_DEGREE
+}
+
+enum DocumentationType {
+  PHOTO
+  VIDEO
+  LINK
+}
+
+enum Funding {
+  LPDP
+  SELF_FUNDED
+  SCHOLARSHIP
+  OTHER
+}
+
+enum MembershipStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  INACTIVE
+}
+
+enum Position {
+  PRESIDENT
+  VICE_PRESIDENT
+  SECRETARY
+  TREASURER
+  COORDINATOR
+  MEMBER
+}
+
+/// Why a notification exists. Kept coarse on purpose: the type drives the icon
+/// and grouping, while the specifics live in `title` and `body`.
+enum NotificationType {
+  COMMENT_REPLY
+  ARTICLE_PUBLISHED
+  EVENT_REMINDER
+  EVENT_REGISTRATION
+  MEMBERSHIP_APPROVED
+  MEMBERSHIP_REJECTED
+  MEMBERSHIP_DEACTIVATED
+  SYSTEM
+}
+
+enum RegistrationStatus {
+  REGISTERED
+  CANCELLED
+  WAITLISTED
+  ATTENDED
+  NO_SHOW
+}
+
+enum ElectionStatus {
+  UPCOMING
+  REGISTRATION
+  CAMPAIGN
+  VOTING
+  CLOSED
+  PUBLISHED
+}
+
+enum CandidateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ResearchStatus {
+  DRAFT
+  PENDING_REVIEW
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+enum ScholarshipStatus {
+  DRAFT
+  PENDING_REVIEW
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+enum ScholarshipType {
+  INDONESIAN_GOV
+  NZ_GOV
+  UNIVERSITY
+}
+
+enum ResearchType {
+  ACADEMIC_PAPER
+  THESIS
+  DISSERTATION
+  RESEARCH_PROJECT
+  PUBLICATION
+  CONFERENCE_PAPER
+  JOURNAL_ARTICLE
+}
+
+enum Role {
+  SUPER_ADMIN
+  BOARD
+  MEMBER
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  PENDING
+}
+
+model Faq {
+  id        Int      @id @default(autoincrement())
+  question  String @db.Text
+  answer    String @db.Text
+  category  String? @db.Text
+  order     Int      @default(0)
+  published Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

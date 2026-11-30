@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { IS_MYSQL, toDailyCounts } from '../lib/db-dialect';
 
 interface AuthRequest extends Request {
   user?: {
@@ -65,8 +66,20 @@ export const getArticleAnalytics = async (req: Request, res: Response): Promise<
       }
     });
 
-    // Get articles created per day for the last N days
-    const articlesPerDay = await prisma.$queryRaw<{ date: Date; count: number }[]>`
+    // Get articles created per day for the last N days. Postgres needs the
+    // camelCase identifiers double-quoted, which MySQL reads as string
+    // literals, so each provider has its own query.
+    const articlesPerDay = IS_MYSQL
+      ? toDailyCounts(
+          await prisma.$queryRaw<{ date: Date; count: bigint }[]>`
+            SELECT DATE(createdAt) as date, COUNT(*) as count
+            FROM Article
+            WHERE createdAt >= ${startDate}
+            GROUP BY DATE(createdAt)
+            ORDER BY date ASC
+          `
+        )
+      : await prisma.$queryRaw<{ date: Date; count: number }[]>`
       SELECT DATE("createdAt") as date, COUNT(*)::int as count
       FROM "Article"
       WHERE "createdAt" >= ${startDate}
@@ -330,7 +343,17 @@ export const getResearchDownloadAnalytics = async (req: Request, res: Response):
 
     // Downloads per day (last 30 days)
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const downloadsPerDay = await prisma.$queryRaw<{ date: Date; count: number }[]>`
+    const downloadsPerDay = IS_MYSQL
+      ? toDailyCounts(
+          await prisma.$queryRaw<{ date: Date; count: bigint }[]>`
+            SELECT DATE(downloadedAt) as date, COUNT(*) as count
+            FROM ResearchDownload
+            WHERE researchId = ${researchId} AND downloadedAt >= ${thirtyDaysAgo}
+            GROUP BY DATE(downloadedAt)
+            ORDER BY date ASC
+          `
+        )
+      : await prisma.$queryRaw<{ date: Date; count: number }[]>`
       SELECT DATE("downloadedAt") as date, COUNT(*)::int as count
       FROM "ResearchDownload"
       WHERE "researchId" = ${researchId} AND "downloadedAt" >= ${thirtyDaysAgo}

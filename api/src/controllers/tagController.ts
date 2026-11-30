@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { containsInsensitive } from '../lib/db-dialect';
 
 interface AuthRequest extends Request {
   user?: {
@@ -26,8 +27,8 @@ export const getAllTags = async (req: Request, res: Response): Promise<void> => 
 
     const where = search ? {
       OR: [
-        { name: { contains: search as string, mode: 'insensitive' as const } },
-        { description: { contains: search as string, mode: 'insensitive' as const } }
+        { name: containsInsensitive(search as string) },
+        { description: containsInsensitive(search as string) }
       ]
     } : {};
 

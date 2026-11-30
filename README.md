@@ -7,7 +7,7 @@ A monorepo with two applications:
 | App   | Path    | Stack                                                            |
 | ----- | ------- | ---------------------------------------------------------------- |
 | **Web**   | [`web/`](web)   | Next.js 16 (App Router), React 19, Tailwind CSS v4, TypeScript |
-| **API**   | [`api/`](api)   | Express, Prisma, PostgreSQL, TypeScript                        |
+| **API**   | [`api/`](api)   | Express, Prisma, TypeScript. MySQL for local development, PostgreSQL (Supabase) in production |
 
 It powers three things:
 
@@ -128,7 +128,19 @@ node --version   # must print v22.x or higher
 npm --version    # must print 10.x or higher
 ```
 
-### 2. Install PostgreSQL
+### 2. Install a database
+
+**Recommended for local development: MySQL in Docker.** From the repository root:
+
+```bash
+docker compose -f docker-compose.dev.yml up -d mysql
+```
+
+That starts MySQL 8 on host port **3307** (user `ppia`, password `ppia_local_dev`, database `ppia`), which is what `api/.env.example` already points at with `DATA_SOURCE=mysql`. Skip to step 3. See [Local development on MySQL](#local-development-on-mysql) for how this works.
+
+Production still runs on PostgreSQL (Supabase). To develop against Postgres instead, install it as below and use `DATA_SOURCE=local` in step 4.
+
+#### PostgreSQL (optional)
 
 Pick **either** a native install for your OS **or** Docker. Both produce the same database; choose what feels lighter.
 
@@ -222,14 +234,14 @@ cp api/.env.example api/.env
 # Only create your own if you need to point the web app at a different API.
 ```
 
-Now edit **`api/.env`** — at minimum, set these two values to match the Postgres from step 2:
+Now edit **`api/.env`**. With the MySQL container from step 2, the template already has the right connection, so only set:
 
 ```bash
-DATA_SOURCE=local
+DATA_SOURCE=mysql
 JWT_SECRET=replace-with-a-long-random-string
 ```
 
-…and set **`LOCAL_DATABASE_URL`** to match your Postgres variant:
+On Postgres instead, set `DATA_SOURCE=local` and set **`LOCAL_DATABASE_URL`** to match your Postgres variant:
 
 | Postgres install | `LOCAL_DATABASE_URL`                                                                              |
 | ---------------- | ------------------------------------------------------------------------------------------------- |
@@ -313,12 +325,38 @@ A single variable, `DATA_SOURCE` in `api/.env`, selects the database **and** the
 
 | `DATA_SOURCE` | Database                              | Uploads                                |
 | ------------- | ------------------------------------- | -------------------------------------- |
-| `local`       | `LOCAL_DATABASE_URL`                  | `api/uploads` (public) and `api/storage/private` (signed links) |
+| `mysql`       | `MYSQL_DATABASE_URL` (local MySQL)     | `api/uploads` (public) and `api/storage/private` (signed links) |
+| `local`       | `LOCAL_DATABASE_URL` (local Postgres)  | `api/uploads` (public) and `api/storage/private` (signed links) |
 | `supabase`    | `SUPABASE_DATABASE_URL` (+ `SUPABASE_DIRECT_URL` for migrations) | Supabase Storage buckets               |
 
 Set `STORAGE_DRIVER` only to break the pairing deliberately. A host that injects `DATABASE_URL` (Render, Fly, Heroku) keeps working without `DATA_SOURCE` at all — an explicit `DATABASE_URL` always wins.
 
 See [`docs/configuration.md`](docs/configuration.md) for the full list of environment variables.
+
+### Local development on MySQL
+
+Local development runs on MySQL while production stays on PostgreSQL (Supabase). Prisma fixes the database provider per schema file, so there are two:
+
+| File | Provider | Used by |
+| ---- | -------- | ------- |
+| `api/prisma/schema.prisma` + `api/prisma/migrations/` | PostgreSQL | production (`supabase`) and `local` |
+| `api/prisma/mysql/schema.prisma` + `api/prisma/mysql/migrations/` | MySQL | `mysql` |
+
+`prisma/schema.prisma` is the only one you edit. The MySQL schema is **generated** from it (`npm run db:mysql:schema`): long strings become `TEXT`, and string lists become JSON arrays. The `npm run db:*` scripts pick the right schema from `DATA_SOURCE` and regenerate the MySQL one first, and a test fails when it is out of date.
+
+After changing `prisma/schema.prisma`, create a migration for each database:
+
+```bash
+cd api
+DATA_SOURCE=mysql npm run db:migrate -- --name your_change   # MySQL, local
+DATA_SOURCE=local npm run db:migrate -- --name your_change   # Postgres, for production
+```
+
+Things to know:
+
+- **Prisma Client is built per provider.** `npm install` always builds the Postgres one (what production needs). `npm run dev` rebuilds it for MySQL when `DATA_SOURCE=mysql`, and the API refuses to start with a clear message if the build on disk is the wrong one. `npm run db:generate` rebuilds it by hand.
+- **Text comparison is case-insensitive on MySQL** (`utf8mb4_unicode_ci`). Searches behave the same as on Postgres, but email and username lookups, including login and unique checks, ignore case on MySQL and not on Postgres.
+- **Raw SQL** is written per provider (see `analyticsController.ts`); everything else is plain Prisma. `src/lib/db-dialect.ts` holds the provider-specific helpers.
 
 ---
 

@@ -47,6 +47,13 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Local development runs on MySQL, which needs its own Prisma Client
+      # build. Typecheck against it too so a Postgres-only query cannot slip in.
+      - name: Typecheck against the MySQL client
+        run: npm run db:generate && npm run typecheck
+        env:
+          DATA_SOURCE: mysql
+
   web:
     name: Web - typecheck, lint and tests
     runs-on: ubuntu-latest

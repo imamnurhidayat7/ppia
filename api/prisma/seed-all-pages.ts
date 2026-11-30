@@ -18,6 +18,8 @@
  *   cd api && npx tsx prisma/seed-all-pages.ts
  */
 
+// Follow the DATA_SOURCE switch (local Postgres, Supabase or MySQL) like the API.
+import '../src/lib/data-source';
 import { PrismaClient } from '@prisma/client';
 import { PAGE_CONTENT } from './page-content';
 

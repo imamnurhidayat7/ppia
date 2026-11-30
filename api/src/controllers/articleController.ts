@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
 import { isBotRequest, shouldCountView } from '../lib/view-tracking';
+import { containsInsensitive } from '../lib/db-dialect';
 
 interface AuthRequest extends Request {
   user?: {
@@ -42,9 +43,9 @@ export const getAllArticles = async (req: Request, res: Response): Promise<void>
 
     if (search) {
       where.OR = [
-        { title: { contains: search as string, mode: 'insensitive' as const } },
-        { excerpt: { contains: search as string, mode: 'insensitive' as const } },
-        { metaKeywords: { contains: search as string, mode: 'insensitive' as const } }
+        { title: containsInsensitive(search as string) },
+        { excerpt: containsInsensitive(search as string) },
+        { metaKeywords: containsInsensitive(search as string) }
       ];
     }
 
@@ -494,8 +495,8 @@ export const getAllArticlesAdmin = async (req: AuthRequest, res: Response): Prom
 
     if (search) {
       where.OR = [
-        { title: { contains: search as string, mode: 'insensitive' as const } },
-        { excerpt: { contains: search as string, mode: 'insensitive' as const } }
+        { title: containsInsensitive(search as string) },
+        { excerpt: containsInsensitive(search as string) }
       ];
     }
 
