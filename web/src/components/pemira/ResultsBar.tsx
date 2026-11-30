@@ -14,7 +14,25 @@ interface Result {
   percentage: number;
 }
 
-export default function ResultsBar({ results, totalVotes }: { results: Result[]; totalVotes: number }) {
+export default function ResultsBar({
+  results,
+  totalVotes,
+  hidden = false,
+}: {
+  results: Result[];
+  totalVotes: number;
+  /** The API seals tallies until voting closes; show that instead of a count. */
+  hidden?: boolean;
+}) {
+  if (hidden) {
+    return (
+      <div className="text-center py-10">
+        <Trophy className="w-12 h-12 text-slate-200 mx-auto mb-3" />
+        <p className="text-slate-500 text-sm">Results are sealed until voting closes.</p>
+      </div>
+    );
+  }
+
   if (totalVotes === 0 || results.length === 0) {
     return (
       <div className="text-center py-10">

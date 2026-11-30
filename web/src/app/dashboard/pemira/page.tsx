@@ -84,6 +84,8 @@ interface ResultRow {
 interface ResultsResponse {
   results?: ResultRow[];
   totalVotes?: number;
+  /** True while voting is still open: rows carry no counts yet. */
+  resultsHidden?: boolean;
 }
 
 interface Candidate {
@@ -415,9 +417,13 @@ function ElectionItem({
           {approvedCandidates.length > 0 && (
             <div>
               <p className="data-type mb-3 text-[12px] font-bold uppercase ink-muted">
-                {isClosed || election.status === 'PUBLISHED' ? 'Final results' : 'Live results'}
+                {results?.resultsHidden ? 'Results' : 'Final results'}
               </p>
-              <ResultsBar results={approvedCandidates} totalVotes={results?.totalVotes ?? 0} />
+              <ResultsBar
+                results={approvedCandidates}
+                totalVotes={results?.totalVotes ?? 0}
+                hidden={results?.resultsHidden}
+              />
             </div>
           )}
 
