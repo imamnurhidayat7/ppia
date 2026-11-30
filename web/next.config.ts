@@ -106,7 +106,11 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "plus.unsplash.com" },
       { protocol: "https", hostname: "picsum.photos" },
     ],
-    dangerouslyAllowLocalIP: true,
+    // The optimizer may fetch from private/loopback addresses only in
+    // development, where uploads are served from http://localhost:5000. In
+    // production this would let the image optimizer be pointed at internal
+    // hosts (SSRF), so it stays off.
+    dangerouslyAllowLocalIP: process.env.NODE_ENV !== 'production',
   },
   experimental: {
     optimizePackageImports: ['lucide-react', '@heroicons/react', 'framer-motion'],
