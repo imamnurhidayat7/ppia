@@ -14,10 +14,13 @@ import nextTs from "eslint-config-next/typescript";
  * fails on the things that are genuinely new or genuinely broken. This is a
  * ratchet to pay down, not a blanket exemption: nothing is switched off.
  */
-const PRE_EXISTING_DEBT = {
+const PRE_EXISTING_TS_DEBT = {
   "@typescript-eslint/no-explicit-any": "warn",
   "@typescript-eslint/no-unused-vars": "warn",
   "@typescript-eslint/no-empty-object-type": "warn",
+};
+
+const PRE_EXISTING_REACT_DEBT = {
   "react/no-unescaped-entities": "warn",
 
   // Fires wherever an effect sets state after awaiting a fetch, which is how
@@ -27,10 +30,20 @@ const PRE_EXISTING_DEBT = {
   "react-hooks/set-state-in-effect": "warn",
 };
 
+/**
+ * Each override is scoped to the files where eslint-config-next registers the
+ * plugin it names. Unscoped, the rules also reach files such as
+ * `lighthouserc.cjs`, where no config defines the `react` or
+ * `@typescript-eslint` plugin, and ESLint aborts the whole run.
+ */
+const NEXT_FILES = ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"];
+const TS_FILES = ["**/*.ts", "**/*.tsx"];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  { rules: PRE_EXISTING_DEBT },
+  { files: TS_FILES, rules: PRE_EXISTING_TS_DEBT },
+  { files: NEXT_FILES, rules: PRE_EXISTING_REACT_DEBT },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
