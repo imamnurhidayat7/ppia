@@ -45,3 +45,25 @@ export function computeElectionState(election: Election): ElectionWithComputed {
     msUntilNextPhase,
   };
 }
+
+/** Statuses an admin sets to end an election early or to announce its result. */
+const FINISHED_STATUSES: ElectionStatus[] = ['CLOSED', 'PUBLISHED'];
+
+/** True once the election is over, by its end date or by an admin closing it. */
+export function isElectionFinished(election: Election, now: Date = new Date()): boolean {
+  return FINISHED_STATUSES.includes(election.status) || now >= new Date(election.votingEnd);
+}
+
+/**
+ * Vote tallies are only revealed once voting is over. Before that, the results
+ * endpoint lists candidates without counts.
+ */
+export function areResultsVisible(election: Election, now: Date = new Date()): boolean {
+  return isElectionFinished(election, now);
+}
+
+/** Voting is open inside the voting window, unless an admin has closed the election. */
+export function isVotingOpen(election: Election, now: Date = new Date()): boolean {
+  if (FINISHED_STATUSES.includes(election.status)) return false;
+  return now >= new Date(election.votingStart) && now < new Date(election.votingEnd);
+}

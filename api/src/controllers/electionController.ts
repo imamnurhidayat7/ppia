@@ -1,8 +1,7 @@
 import { Request, Response } from 'express';
-import { PrismaClient, ElectionStatus } from '@prisma/client';
-import { computeElectionState } from '../lib/electionState';
-
-const prisma = new PrismaClient();
+import { ElectionStatus } from '@prisma/client';
+import prisma from '../lib/prisma';
+import { computeElectionState, areResultsVisible } from '../lib/electionState';
 
 // GET /api/elections
 export const getElections = async (req: Request, res: Response) => {
@@ -136,28 +135,58 @@ export const deleteElection = async (req: Request, res: Response) => {
 };
 
 // GET /api/elections/:id/results
+//
+// Public, so tallies stay sealed until voting has closed. Showing a running
+// count while people are still voting lets early numbers sway later voters,
+// which is not acceptable for an election. Until then the approved candidates
+// are still listed (the ballot is built from them) but without any counts.
 export const getResults = async (req: Request, res: Response) => {
   try {
     const { id } = req.params as { id: string };
+    const election = await prisma.election.findUnique({ where: { id } });
+    if (!election) return res.status(404).json({ error: 'Election not found' });
+
+    const visible = areResultsVisible(election);
     const candidates = await prisma.candidate.findMany({
       where: { electionId: id, status: 'APPROVED' },
       include: {
         user: { select: { id: true, name: true, avatar: true, username: true } },
-        _count: { select: { votes: true } },
+        ...(visible ? { _count: { select: { votes: true } } } : {}),
       },
       orderBy: { createdAt: 'asc' },
     });
+
+    if (!visible) {
+      return res.json({
+        results: candidates.map((c) => ({
+          id: c.id,
+          name: c.user.name,
+          avatar: c.user.avatar,
+          username: c.user.username,
+          slogan: c.slogan,
+          voteCount: 0,
+          percentage: 0,
+        })),
+        totalVotes: 0,
+        resultsHidden: true,
+        resultsAvailableAt: election.votingEnd,
+      });
+    }
+
     const totalVotes = await prisma.vote.count({ where: { electionId: id } });
-    const results = candidates.map((c) => ({
-      id: c.id,
-      name: c.user.name,
-      avatar: c.user.avatar,
-      username: c.user.username,
-      slogan: c.slogan,
-      voteCount: c._count.votes,
-      percentage: totalVotes > 0 ? (c._count.votes / totalVotes) * 100 : 0,
-    }));
-    res.json({ results, totalVotes });
+    const results = candidates.map((c) => {
+      const voteCount = (c as typeof c & { _count: { votes: number } })._count.votes;
+      return {
+        id: c.id,
+        name: c.user.name,
+        avatar: c.user.avatar,
+        username: c.user.username,
+        slogan: c.slogan,
+        voteCount,
+        percentage: totalVotes > 0 ? (voteCount / totalVotes) * 100 : 0,
+      };
+    });
+    res.json({ results, totalVotes, resultsHidden: false });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to fetch results' });
@@ -165,14 +194,18 @@ export const getResults = async (req: Request, res: Response) => {
 };
 
 // GET /api/elections/:id/voters (admin only)
+//
+// Who has voted (turnout), never whom they voted for. The ballot is secret,
+// including from administrators, so the candidate is deliberately not selected.
 export const getVoters = async (req: Request, res: Response) => {
   try {
     const { id } = req.params as { id: string };
     const votes = await prisma.vote.findMany({
       where: { electionId: id },
-      include: {
+      select: {
+        id: true,
+        votedAt: true,
         voter: { select: { id: true, name: true, email: true, username: true, division: { select: { name: true } } } },
-        candidate: { select: { id: true, user: { select: { name: true } } } },
       },
       orderBy: { votedAt: 'desc' },
     });

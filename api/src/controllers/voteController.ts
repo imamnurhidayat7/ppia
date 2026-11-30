@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import prisma from '../lib/prisma';
+import { isVotingOpen } from '../lib/electionState';
 
 export const castVote = async (req: Request, res: Response) => {
   try {
@@ -19,8 +18,7 @@ export const castVote = async (req: Request, res: Response) => {
 
     const election = await prisma.election.findUnique({ where: { id: electionId } });
     if (!election) return res.status(404).json({ error: 'Election not found' });
-    const now = new Date();
-    if (now < election.votingStart || now >= election.votingEnd) {
+    if (!isVotingOpen(election)) {
       return res.status(403).json({ error: 'Voting is not open' });
     }
 

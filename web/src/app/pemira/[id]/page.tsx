@@ -421,13 +421,14 @@ export default function ElectionDetailPage() {
               <div className="flex items-center gap-2 px-5 py-4 border-b border-slate-100">
                 <Trophy className="w-4 h-4 text-amber-500" />
                 <h3 className="font-black text-sm text-slate-700">
-                  {isClosed || isPublished ? 'Final results' : 'Live results'}
+                  {results?.resultsHidden ? 'Results' : 'Final results'}
                 </h3>
               </div>
               <div className="p-5">
                 <ResultsBar
                   results={results?.results ?? []}
                   totalVotes={results?.totalVotes ?? 0}
+                  hidden={results?.resultsHidden}
                 />
               </div>
             </div>

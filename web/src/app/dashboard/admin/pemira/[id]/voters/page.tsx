@@ -9,7 +9,6 @@ import { Button, Pagination } from '@/components/ui';
 import {
   AccessDenied,
   EmptyBlock,
-  FilterSelect,
   ListPageSkeleton,
   PageHeading,
   PageStack,
@@ -24,7 +23,7 @@ import {
   Toolbar,
   Tr,
 } from '@/components/dashboard';
-import { ClipboardList, Clock, RefreshCw, UserCheck, Users, Vote } from 'lucide-react';
+import { ClipboardList, Clock, RefreshCw, UserCheck, Vote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface VoterRef {
@@ -37,7 +36,6 @@ interface VoteRecord {
   id: string;
   votedAt: string;
   voter: VoterRef;
-  candidate: { id?: string; user: { id?: string; name: string } };
 }
 
 const PAGE_SIZE = 20;
@@ -67,7 +65,6 @@ export default function AdminVotersPage() {
   const [refreshing, setRefreshing] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [candidateFilter, setCandidateFilter] = useState('');
   const [page, setPage] = useState(1);
 
   // Voter data is private, so Super Admin only.
@@ -105,15 +102,6 @@ export default function AdminVotersPage() {
   // Non Super Admins never trigger the fetch, so the skeleton does not wait for it.
   const showSkeleton = (isLoading || loading) && (isLoading || canManage);
 
-  const candidateOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    votes.forEach((vote) => {
-      const name = vote.candidate.user.name;
-      if (!seen.has(name)) seen.set(name, name);
-    });
-    return Array.from(seen.values()).map((name) => ({ value: name, label: name }));
-  }, [votes]);
-
   const stats = useMemo(() => {
     const voters = new Set<string>();
     let latest = 0;
@@ -125,36 +113,32 @@ export default function AdminVotersPage() {
     return {
       total: votes.length,
       uniqueVoters: voters.size,
-      candidates: candidateOptions.length,
       latest,
     };
-  }, [votes, candidateOptions]);
+  }, [votes]);
 
   const filteredVotes = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return votes
       .filter((vote) => {
-        if (candidateFilter && vote.candidate.user.name !== candidateFilter) return false;
         if (!query) return true;
         return (
           vote.voter.name.toLowerCase().includes(query) ||
-          (vote.voter.email?.toLowerCase().includes(query) ?? false) ||
-          vote.candidate.user.name.toLowerCase().includes(query)
+          (vote.voter.email?.toLowerCase().includes(query) ?? false)
         );
       })
       .sort((a, b) => new Date(b.votedAt).getTime() - new Date(a.votedAt).getTime());
-  }, [votes, searchQuery, candidateFilter]);
+  }, [votes, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredVotes.length / PAGE_SIZE));
   // Clamped on render instead of corrected through a useEffect.
   const currentPage = Math.min(page, totalPages);
   const visibleVotes = filteredVotes.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  const hasFilters = Boolean(searchQuery || candidateFilter);
+  const hasFilters = Boolean(searchQuery);
 
   const resetFilters = () => {
     setSearchQuery('');
-    setCandidateFilter('');
     setPage(1);
   };
 
@@ -178,8 +162,8 @@ export default function AdminVotersPage() {
         title="Voter audit"
         description={
           stats.total === 0
-            ? 'No votes have been cast yet.'
-            : `${stats.total} votes cast from ${stats.uniqueVoters} voters.`
+            ? 'No votes have been cast yet. Ballots are secret: this list shows who voted, not whom they chose.'
+            : `${stats.total} votes cast from ${stats.uniqueVoters} voters. Ballots are secret: this list shows who voted, not whom they chose.`
         }
         icon={ClipboardList}
         backHref={`/dashboard/admin/pemira/${electionId}`}
@@ -199,10 +183,9 @@ export default function AdminVotersPage() {
         }
       />
 
-      <StatTileRow columns={4}>
+      <StatTileRow columns={3}>
         <StatTile label="Votes cast" value={stats.total} tone="red" icon={Vote} />
         <StatTile label="Unique voters" value={stats.uniqueVoters} tone="sky" icon={UserCheck} />
-        <StatTile label="Candidates voted for" value={stats.candidates} tone="violet" icon={Users} />
         <StatTile
           label="Last vote"
           value={stats.latest ? formatDateTime(new Date(stats.latest).toISOString()) : '—'}
@@ -218,18 +201,8 @@ export default function AdminVotersPage() {
             setSearchQuery(value);
             setPage(1);
           }}
-          placeholder="Search voter name, email, or candidate…"
+          placeholder="Search voter name or email…"
           ariaLabel="Search voters"
-        />
-        <FilterSelect
-          value={candidateFilter}
-          onChange={(value) => {
-            setCandidateFilter(value);
-            setPage(1);
-          }}
-          placeholder="All candidates"
-          ariaLabel="Filter by candidate voted for"
-          options={candidateOptions}
         />
         {hasFilters && <ResetFiltersButton onClick={resetFilters} />}
       </Toolbar>
@@ -240,7 +213,7 @@ export default function AdminVotersPage() {
             <EmptyBlock
               icon={ClipboardList}
               title="No matching votes"
-              description="Try changing the keywords or the candidate filter you are using."
+              description="Try changing the keywords you are using."
               action={
                 <Button variant="secondary" onClick={resetFilters}>
                   Clear filters
@@ -261,7 +234,6 @@ export default function AdminVotersPage() {
             <>
               <Th>Voter</Th>
               <Th>Email</Th>
-              <Th>Voted for</Th>
               <Th>Time</Th>
             </>
           }
@@ -294,9 +266,6 @@ export default function AdminVotersPage() {
               </Td>
               <Td>
                 <span className="ink-muted">{vote.voter.email || '—'}</span>
-              </Td>
-              <Td>
-                <span className="font-semibold text-[#E8231A]">{vote.candidate.user.name}</span>
               </Td>
               <Td>
                 <span className="data-type whitespace-nowrap text-[12px] ink-muted">
