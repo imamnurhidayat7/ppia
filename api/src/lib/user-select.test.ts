@@ -26,10 +26,13 @@ const CREDENTIAL_FIELDS = [
 /**
  * Contact and identity details a member gave the committee for administration.
  * Fine for an admin screen, not fine for a member-to-member directory.
+ *
+ * `personalEmail` is deliberately absent: it is the contact address members
+ * publish, and the directory uses it for its mailto action (see the comment in
+ * user-select.ts). The test below pins that it is the only contact field there.
  */
 const PRIVATE_FIELDS = [
   'email',
-  'personalEmail',
   'universityEmail',
   'phone',
   'studentId',
@@ -64,6 +67,14 @@ test('the directory select carries no contact or identity details', () => {
       `${field} must not reach the member directory`
     );
   }
+});
+
+test('personalEmail is the only contact address in the directory', () => {
+  // Kept on purpose for the directory's mailto action. Every other address
+  // stays out, so widening this needs a deliberate change here too.
+  assert.ok('personalEmail' in USER_DIRECTORY_SELECT);
+  const emailFields = Object.keys(USER_DIRECTORY_SELECT).filter((key) => /email/i.test(key));
+  assert.deepEqual(emailFields, ['personalEmail']);
 });
 
 test('the directory select still has what a directory needs', () => {
