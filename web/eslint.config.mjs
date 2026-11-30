@@ -30,7 +30,10 @@ const PRE_EXISTING_DEBT = {
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  { rules: PRE_EXISTING_DEBT },
+  // Scoped to the same files eslint-config-next registers its plugins for.
+  // Unscoped, these rules also applied to files such as lighthouserc.cjs, where
+  // the react plugins are not loaded, and ESLint aborted the whole run.
+  { files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"], rules: PRE_EXISTING_DEBT },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

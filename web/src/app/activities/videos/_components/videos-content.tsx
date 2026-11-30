@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useReducedMotion } from "framer-motion";
 import {
@@ -198,13 +198,9 @@ export default function VideosContent({ initialFeed }: { initialFeed: YouTubeFee
   const facadeRef = useRef<HTMLButtonElement | null>(null);
   const preconnectedRef = useRef(false);
   const activeIdRef = useRef<string | null>(activeId);
-  activeIdRef.current = activeId;
   const autoplayNextRef = useRef(autoplayNext);
-  autoplayNextRef.current = autoplayNext;
   const videosRef = useRef(videos);
-  videosRef.current = videos;
   const failedIdsRef = useRef(failedIds);
-  failedIdsRef.current = failedIds;
   /** Latest state-change handler — the player holds a stable wrapper instead. */
   const stateChangeRef = useRef<((event: YTPlayerEvent) => void) | null>(null);
 
@@ -235,7 +231,16 @@ export default function VideosContent({ initialFeed }: { initialFeed: YouTubeFee
     return sorted;
   }, [videos, query, sort]);
   const visibleRef = useRef(visible);
-  visibleRef.current = visible;
+  // Keep the "latest value" refs in step after each commit. Player callbacks
+  // read them later, outside render, so writing them during render is not
+  // needed (and React's rules forbid it).
+  useLayoutEffect(() => {
+    activeIdRef.current = activeId;
+    autoplayNextRef.current = autoplayNext;
+    videosRef.current = videos;
+    failedIdsRef.current = failedIds;
+    visibleRef.current = visible;
+  });
 
   const totalPages = Math.max(1, Math.ceil(visible.length / GRID_PAGE_SIZE));
   const safePage = Math.min(Math.max(1, page), totalPages);
