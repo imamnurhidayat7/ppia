@@ -1,7 +1,9 @@
 # Deployment
 
 The two apps deploy independently. The web app is a standard Next.js build; the API
-is a compiled Node/Express service backed by PostgreSQL.
+is a compiled Node/Express service backed by PostgreSQL, or by MySQL with
+`DATA_SOURCE=mysql`. For Hostinger (Node.js hosting + MySQL), follow
+[Deploying to Hostinger](deploy-hostinger.md).
 
 ## Build
 
