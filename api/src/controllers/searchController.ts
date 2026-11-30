@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { containsInsensitive } from '../lib/db-dialect';
 
 // Global search across events, articles, and members
 export const globalSearch = async (req: Request, res: Response): Promise<void> => {
@@ -22,9 +23,9 @@ export const globalSearch = async (req: Request, res: Response): Promise<void> =
             where: {
               published: true,
               OR: [
-                { title: { contains: searchTerm, mode: 'insensitive' } },
-                { description: { contains: searchTerm, mode: 'insensitive' } },
-                { location: { contains: searchTerm, mode: 'insensitive' } }
+                { title: containsInsensitive(searchTerm) },
+                { description: containsInsensitive(searchTerm) },
+                { location: containsInsensitive(searchTerm) }
               ]
             },
             select: {
@@ -48,8 +49,8 @@ export const globalSearch = async (req: Request, res: Response): Promise<void> =
             where: {
               published: true,
               OR: [
-                { title: { contains: searchTerm, mode: 'insensitive' } },
-                { excerpt: { contains: searchTerm, mode: 'insensitive' } }
+                { title: containsInsensitive(searchTerm) },
+                { excerpt: containsInsensitive(searchTerm) }
               ]
             },
             select: {
@@ -77,9 +78,9 @@ export const globalSearch = async (req: Request, res: Response): Promise<void> =
           const members = await prisma.user.findMany({
             where: {
               OR: [
-                { name: { contains: searchTerm, mode: 'insensitive' } },
-                { university: { contains: searchTerm, mode: 'insensitive' } },
-                { major: { contains: searchTerm, mode: 'insensitive' } }
+                { name: containsInsensitive(searchTerm) },
+                { university: containsInsensitive(searchTerm) },
+                { major: containsInsensitive(searchTerm) }
               ]
             },
             select: {
@@ -109,8 +110,8 @@ export const globalSearch = async (req: Request, res: Response): Promise<void> =
         where: {
           published: true,
           OR: [
-            { title: { contains: searchTerm, mode: 'insensitive' } },
-            { description: { contains: searchTerm, mode: 'insensitive' } }
+            { title: containsInsensitive(searchTerm) },
+            { description: containsInsensitive(searchTerm) }
           ]
         },
         select: {
@@ -129,8 +130,8 @@ export const globalSearch = async (req: Request, res: Response): Promise<void> =
         where: {
           published: true,
           OR: [
-            { title: { contains: searchTerm, mode: 'insensitive' } },
-            { excerpt: { contains: searchTerm, mode: 'insensitive' } }
+            { title: containsInsensitive(searchTerm) },
+            { excerpt: containsInsensitive(searchTerm) }
           ]
         },
         select: {
@@ -148,8 +149,8 @@ export const globalSearch = async (req: Request, res: Response): Promise<void> =
       prisma.user.findMany({
         where: {
           OR: [
-            { name: { contains: searchTerm, mode: 'insensitive' } },
-            { university: { contains: searchTerm, mode: 'insensitive' } }
+            { name: containsInsensitive(searchTerm) },
+            { university: containsInsensitive(searchTerm) }
           ]
         },
         select: {

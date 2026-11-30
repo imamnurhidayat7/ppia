@@ -18,11 +18,12 @@ committed.
 
 | Variable | Description |
 | --- | --- |
-| `DATA_SOURCE` | `local` or `supabase`. Selects the database *and* the storage driver together. When unset it is inferred from whichever connection variables are present. |
+| `DATA_SOURCE` | `mysql`, `local` or `supabase`. `mysql` is local development on MySQL; `local` is a local Postgres; `supabase` is production. Selects the database *and* the storage driver together. When unset it is inferred from whichever connection variables are present. |
+| `MYSQL_DATABASE_URL` | Connection used when `DATA_SOURCE=mysql`. Defaults to `mysql://ppia:ppia_local_dev@localhost:3307/ppia`, the container in `docker-compose.dev.yml`. `DATABASE_URL` is only used as a fallback when it is a `mysql://` URL. |
 | `LOCAL_DATABASE_URL` | Connection used when `DATA_SOURCE=local`. Defaults to `postgresql://postgres:postgres@localhost:5432/ppia?schema=public`. |
 | `SUPABASE_DATABASE_URL` | Runtime connection used when `DATA_SOURCE=supabase`. The pooled (6543) URL is fine here. |
 | `SUPABASE_DIRECT_URL` | Direct (5432) connection for Prisma migrations. DDL cannot run through the transaction pooler, so this is required whenever the runtime URL is pooled. |
-| `DATABASE_URL` | Fallback connection, used when the variable for the selected source is missing. With `DATA_SOURCE` unset it also decides the source (a `supabase.` host means `supabase`), which is what lets a host that injects it (Render, Fly, Heroku) work unchanged. Note it does **not** override an explicit `DATA_SOURCE`: with `DATA_SOURCE=local`, `LOCAL_DATABASE_URL` wins. |
+| `DATABASE_URL` | Fallback connection, used when the variable for the selected source is missing. With `DATA_SOURCE` unset it also decides the source (a `supabase.` host means `supabase`, a `mysql://` URL means `mysql`), which is what lets a host that injects it (Render, Fly, Heroku) work unchanged. Note it does **not** override an explicit `DATA_SOURCE`: with `DATA_SOURCE=local`, `LOCAL_DATABASE_URL` wins. |
 | `DIRECT_URL` | Manual override for the migration connection. |
 
 The resolver lives in `api/src/lib/data-source.ts` and writes the values it picks

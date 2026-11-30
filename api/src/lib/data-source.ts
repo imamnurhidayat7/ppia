@@ -1,5 +1,5 @@
 /**
- * One switch for where data lives: `DATA_SOURCE=local | supabase`.
+ * One switch for where data lives: `DATA_SOURCE=local | supabase | mysql`.
  *
  * Both the database and file storage used to be configured by hand, which meant
  * moving between a local machine and the hosted project involved editing
@@ -9,8 +9,13 @@
  *
  * So the choice is made once:
  *
- *   DATA_SOURCE=local     → LOCAL_DATABASE_URL     + storage on disk
- *   DATA_SOURCE=supabase  → SUPABASE_DATABASE_URL  + Supabase Storage
+ *   DATA_SOURCE=local     → LOCAL_DATABASE_URL     + storage on disk (Postgres)
+ *   DATA_SOURCE=supabase  → SUPABASE_DATABASE_URL  + Supabase Storage (Postgres)
+ *   DATA_SOURCE=mysql     → MYSQL_DATABASE_URL     + storage on disk (MySQL)
+ *
+ * `mysql` is for local development only. Prisma fixes the provider per schema,
+ * so MySQL uses its own generated schema (prisma/mysql/schema.prisma) and its
+ * own Prisma Client build; see scripts/prisma.ts and lib/db-dialect.ts.
  *
  * Existing setups keep working: `STORAGE_DRIVER` always wins over the inferred
  * driver, and `DATABASE_URL` is used whenever the variable for the selected
@@ -26,7 +31,10 @@
  */
 import 'dotenv/config';
 
-export type DataSource = 'local' | 'supabase';
+export type DataSource = 'local' | 'supabase' | 'mysql';
+
+/** The SQL dialect behind each source. */
+export type DatabaseProvider = 'postgresql' | 'mysql';
 
 /** Read an env var, tolerating dotenv keeping inline `# comments`. */
 function read(name: string): string {
@@ -36,20 +44,29 @@ function read(name: string): string {
 /** Default local connection: a native Postgres on the standard port. */
 const DEFAULT_LOCAL_URL = 'postgresql://postgres:postgres@localhost:5432/ppia?schema=public';
 
+/** Default MySQL connection: the container in docker-compose.dev.yml. */
+const DEFAULT_MYSQL_URL = 'mysql://ppia:ppia_local_dev@localhost:3307/ppia';
+
 function resolveDataSource(): DataSource {
   const configured = read('DATA_SOURCE').toLowerCase();
-  if (configured === 'local' || configured === 'supabase') return configured;
+  if (configured === 'local' || configured === 'supabase' || configured === 'mysql') {
+    return configured;
+  }
 
   // Not set: infer from what is actually present, preferring an explicit
   // DATABASE_URL so nothing changes for existing setups and hosted deployments.
-  if (read('DATABASE_URL')) {
-    return read('DATABASE_URL').includes('supabase.') ? 'supabase' : 'local';
+  const explicit = read('DATABASE_URL');
+  if (explicit) {
+    if (explicit.includes('supabase.')) return 'supabase';
+    return explicit.startsWith('mysql://') ? 'mysql' : 'local';
   }
   if (read('SUPABASE_DATABASE_URL')) return 'supabase';
   return 'local';
 }
 
 export const DATA_SOURCE: DataSource = resolveDataSource();
+
+export const DATABASE_PROVIDER: DatabaseProvider = DATA_SOURCE === 'mysql' ? 'mysql' : 'postgresql';
 
 /**
  * Resolve the pair of connection strings for the selected source.
@@ -70,6 +87,15 @@ function resolveDatabaseUrls(): { url: string; directUrl: string } {
         'DATA_SOURCE=supabase but no connection string found. Set SUPABASE_DATABASE_URL (and SUPABASE_DIRECT_URL for migrations).'
       );
     }
+    return { url, directUrl };
+  }
+
+  if (DATA_SOURCE === 'mysql') {
+    // Only take DATABASE_URL when it really is a MySQL URL: a leftover Postgres
+    // one would hand the MySQL client a connection it cannot speak to.
+    const url =
+      read('MYSQL_DATABASE_URL') || (explicit.startsWith('mysql://') ? explicit : '') || DEFAULT_MYSQL_URL;
+    const directUrl = read('MYSQL_DIRECT_URL') || url;
     return { url, directUrl };
   }
 
@@ -100,7 +126,8 @@ if (!read('STORAGE_DRIVER')) {
 export function describeDatabase(): string {
   try {
     const parsed = new URL(url);
-    return `${parsed.hostname}:${parsed.port || '5432'}${parsed.pathname}`;
+    const defaultPort = DATABASE_PROVIDER === 'mysql' ? '3306' : '5432';
+    return `${parsed.hostname}:${parsed.port || defaultPort}${parsed.pathname}`;
   } catch {
     return '(unparseable connection string)';
   }

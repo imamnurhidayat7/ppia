@@ -3,6 +3,7 @@ import prisma from '../lib/prisma';
 import path from 'path';
 import fs from 'fs';
 import { createAuditLog } from './auditLogController';
+import { containsInsensitive } from '../lib/db-dialect';
 
 // Get all media (admin)
 export const getAllMedia = async (req: Request, res: Response): Promise<void> => {
@@ -34,8 +35,8 @@ export const getAllMedia = async (req: Request, res: Response): Promise<void> =>
 
     if (search) {
       where.OR = [
-        { filename: { contains: String(search), mode: 'insensitive' } },
-        { altText: { contains: String(search), mode: 'insensitive' } }
+        { filename: containsInsensitive(String(search)) },
+        { altText: containsInsensitive(String(search)) }
       ];
     }
 

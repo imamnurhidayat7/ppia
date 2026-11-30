@@ -16,6 +16,7 @@ import {
 } from '../lib/mailer';
 import { notify } from '../lib/notify';
 import { getWhatsAppGroupLink } from '../lib/settings';
+import { containsInsensitive } from '../lib/db-dialect';
 
 interface AuthRequest extends Request {
   user?: {
@@ -57,10 +58,10 @@ export const getAllMembers = async (req: AuthRequest, res: Response): Promise<vo
       ...(membershipStatus && { membershipStatus: membershipStatus as any }),
       ...(search && {
         OR: [
-          { name: { contains: search as string, mode: 'insensitive' } },
-          { email: { contains: search as string, mode: 'insensitive' } },
-          { username: { contains: search as string, mode: 'insensitive' } },
-          { university: { contains: search as string, mode: 'insensitive' } }
+          { name: containsInsensitive(search as string) },
+          { email: containsInsensitive(search as string) },
+          { username: containsInsensitive(search as string) },
+          { university: containsInsensitive(search as string) }
         ]
       })
     };
@@ -552,10 +553,10 @@ export const getMemberDirectory = async (req: AuthRequest, res: Response): Promi
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: 'insensitive' as const } },
-              { username: { contains: search, mode: 'insensitive' as const } },
-              { university: { contains: search, mode: 'insensitive' as const } },
-              { major: { contains: search, mode: 'insensitive' as const } },
+              { name: containsInsensitive(search) },
+              { username: containsInsensitive(search) },
+              { university: containsInsensitive(search) },
+              { major: containsInsensitive(search) },
               // `position` is an enum, not free text, so it cannot take part in
               // a substring search — it is offered as a filter instead.
             ],

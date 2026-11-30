@@ -4,6 +4,7 @@ import prisma from '../lib/prisma';
 import { buildIcsCalendar, icsFilename } from '../lib/ics';
 import { sanitizeRegistrationFields } from '../lib/event-registration';
 import { sanitizeMapEmbedUrl } from '../lib/maps';
+import { containsInsensitive } from '../lib/db-dialect';
 
 interface AuthRequest extends Request {
   user?: {
@@ -26,8 +27,8 @@ export const getAllEvents = async (req: Request, res: Response): Promise<void> =
       published: true,
       ...(search && {
         OR: [
-          { title: { contains: search as string, mode: 'insensitive' as const } },
-          { description: { contains: search as string, mode: 'insensitive' as const } }
+          { title: containsInsensitive(search as string) },
+          { description: containsInsensitive(search as string) }
         ]
       })
     };

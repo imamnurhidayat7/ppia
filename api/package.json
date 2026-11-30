@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "predev": "tsx scripts/prisma.ts --ensure-client",
     "dev": "tsx watch src/index.ts",
     "postinstall": "prisma generate",
     "build": "prisma generate && tsc && mkdir -p dist/data && cp src/data/youtube-feed.fallback.json dist/data/",
@@ -14,6 +15,7 @@
     "db:deploy": "tsx scripts/prisma.ts migrate deploy",
     "db:status": "tsx scripts/prisma.ts migrate status",
     "db:studio": "tsx scripts/prisma.ts studio",
+    "db:mysql:schema": "tsx scripts/generate-mysql-schema.ts",
     "db:seed-pages": "tsx prisma/seed-all-pages.ts",
     "db:seed-home": "tsx prisma/seed-landing-sections.ts",
     "db:seed-scholarships": "tsx prisma/seed-scholarships.ts",
@@ -23,7 +25,7 @@
     "mail:test": "tsx scripts/send-test-email.ts",
     "storage:normalize-keys": "tsx scripts/normalize-storage-keys.ts",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "test": "node --import tsx --test \"src/**/*.test.ts\""
+    "test": "node --import tsx --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\""
   },
   "keywords": [],
   "author": "",

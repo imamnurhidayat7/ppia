@@ -5,6 +5,7 @@ import {
   TEMPLATE_BLOCK_ERROR,
   TemplatePageBlocksError,
 } from '../lib/page-content-mode';
+import { containsInsensitive } from '../lib/db-dialect';
 
 interface AuthRequest extends Request {
   user?: {
@@ -26,7 +27,7 @@ export const getAllPages = async (req: Request, res: Response): Promise<void> =>
       published: true,
       ...(type && { pageType: type as string }),
       ...(search && {
-        title: { contains: search as string, mode: 'insensitive' as const }
+        title: containsInsensitive(search as string)
       })
     };
 
@@ -130,8 +131,8 @@ export const getPagesAdmin = async (req: Request, res: Response): Promise<void> 
       ...(type && { pageType: type as string }),
       ...(search && {
         OR: [
-          { title: { contains: search as string, mode: 'insensitive' as const } },
-          { slug: { contains: search as string, mode: 'insensitive' as const } },
+          { title: containsInsensitive(search as string) },
+          { slug: containsInsensitive(search as string) },
         ]
       })
     };
