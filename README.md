@@ -354,8 +354,9 @@ DATA_SOURCE=local npm run db:migrate -- --name your_change   # Postgres, for pro
 
 Things to know:
 
-- **Prisma Client is built per provider.** `npm install` always builds the Postgres one (what production needs). `npm run dev` rebuilds it for MySQL when `DATA_SOURCE=mysql`, and the API refuses to start with a clear message if the build on disk is the wrong one. `npm run db:generate` rebuilds it by hand.
+- **Prisma Client is built per provider.** `npm install` and `npm run build` build the one `DATA_SOURCE` selects (Postgres when it is unset). `npm run dev` rebuilds it for MySQL when `DATA_SOURCE=mysql`, and the API refuses to start with a clear message if the build on disk is the wrong one. `npm run db:generate` rebuilds it by hand.
 - **Text comparison is case-insensitive on MySQL** (`utf8mb4_unicode_ci`). Searches behave the same as on Postgres, but email and username lookups, including login and unique checks, ignore case on MySQL and not on Postgres.
+- **Deploying on MySQL** (e.g. Hostinger): set `DATA_SOURCE=mysql` and `MYSQL_DATABASE_URL` in the server environment **before** `npm install`/`npm run build`. Both pick the Prisma Client from `DATA_SOURCE` (`scripts/prisma-generate.cjs`), so the build matches the database. Then apply migrations with `npm run db:deploy`. It needs no shadow database, so a hosting user without CREATE DATABASE rights is fine.
 - **Raw SQL** is written per provider (see `analyticsController.ts`); everything else is plain Prisma. `src/lib/db-dialect.ts` holds the provider-specific helpers.
 
 ---
